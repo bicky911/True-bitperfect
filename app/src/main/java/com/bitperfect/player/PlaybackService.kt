@@ -3,8 +3,11 @@ package com.bitperfect.player
 import android.content.Context
 import android.content.Intent
 import androidx.media3.common.C
+import androidx.media3.common.DecoderReuseEvaluation
+import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
@@ -12,44 +15,49 @@ import androidx.media3.session.MediaSessionService
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var engine: DirectEngine? = null
+    private var audioInputFormat: Format? = null
+
+    private fun updatePlayerState(player: Player) {
+        val currentEngine = engine
+        val audioFormat = audioInputFormat
+        val dac = currentEngine?.dac
+        val dacLine = if (dac != null) {
+            val capabilities = dac.capabilities
+            capabilities.uacVersion.toString() + " / " +
+                capabilities.pcmSampleRates.joinToString("/") + " Hz"
+        } else {
+            "not open"
+        }
+
+        EngineStore.update { state ->
+            state.copy(
+                currentIndex = player.currentMediaItemIndex,
+                isPlaying = player.isPlaying,
+                error = player.playerError?.message,
+                signalPath = buildString {
+                    append("Source: ")
+                    append(audioFormat?.sampleMimeType ?: "unknown")
+                    append(" / decoder: ")
+                    append(audioFormat?.sampleRate ?: "?")
+                    append(" Hz / ")
+                    append(audioFormat?.channelCount ?: "?")
+                    append(" ch / ")
+                    append(pcmEncodingLabel(audioFormat?.pcmEncoding))
+                    append("\\nUSB: ")
+                    append(dacLine)
+                },
+                bitPerfect = if (player.isPlaying) {
+                    "DIRECT USB REQUESTED"
+                } else {
+                    "DIRECT USB IDLE"
+                },
+            )
+        }
+    }
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            val currentEngine = engine
-            val audioFormat = player.audioFormat
-            val dac = currentEngine?.dac
-            val dacLine = if (dac != null) {
-                val capabilities = dac.capabilities
-                capabilities.uacVersion.toString() + " / " +
-                    capabilities.pcmSampleRates.joinToString("/") + " Hz"
-            } else {
-                "not open"
-            }
-
-            EngineStore.update { state ->
-                state.copy(
-                    currentIndex = player.currentMediaItemIndex,
-                    isPlaying = player.isPlaying,
-                    error = player.playerError?.message,
-                    signalPath = buildString {
-                        append("Source: ")
-                        append(audioFormat?.sampleMimeType ?: "unknown")
-                        append(" / decoder: ")
-                        append(audioFormat?.sampleRate ?: "?")
-                        append(" Hz / ")
-                        append(audioFormat?.channelCount ?: "?")
-                        append(" ch / ")
-                        append(pcmEncodingLabel(audioFormat?.pcmEncoding))
-                        append("\nUSB: ")
-                        append(dacLine)
-                    },
-                    bitPerfect = if (player.isPlaying) {
-                        "DIRECT USB REQUESTED"
-                    } else {
-                        "DIRECT USB IDLE"
-                    },
-                )
-            }
+            updatePlayerState(player)
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -59,6 +67,17 @@ class PlaybackService : MediaSessionService() {
                     status = "Strict direct stopped: " + error.errorCodeName,
                 )
             }
+        }
+    }
+
+    private val analyticsListener = object : AnalyticsListener {
+        override fun onAudioInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: DecoderReuseEvaluation?,
+        ) {
+            audioInputFormat = format
+            engine?.player?.let(::updatePlayerState)
         }
     }
 
@@ -72,6 +91,7 @@ class PlaybackService : MediaSessionService() {
 
         engine = currentEngine
         currentEngine.player.addListener(playerListener)
+        currentEngine.player.addAnalyticsListener(analyticsListener)
         mediaSession = MediaSession.Builder(this, currentEngine.sessionPlayer).build()
         EngineStore.update {
             it.copy(dacOpen = true, status = "Strict direct ready")
@@ -91,9 +111,11 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         engine?.player?.removeListener(playerListener)
+        engine?.player?.removeAnalyticsListener(analyticsListener)
         mediaSession?.release()
         mediaSession = null
         engine = null
+        audioInputFormat = null
         super.onDestroy()
     }
 
