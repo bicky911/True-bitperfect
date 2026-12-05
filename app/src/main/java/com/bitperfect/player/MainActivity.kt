@@ -203,20 +203,12 @@ private fun TrueBitperfectApp(scope: CoroutineScope) {
                     connected.addListener(
                         object : Player.Listener {
                             override fun onEvents(player: Player, events: Player.Events) {
+                                // PlaybackService owns detailed error diagnostics. The remote
+                                // MediaController exposes a shortened message and must not erase them.
                                 EngineStore.update {
                                     it.copy(
                                         currentIndex = player.currentMediaItemIndex,
                                         isPlaying = player.isPlaying,
-                                        error = player.playerError?.message,
-                                    )
-                                }
-                            }
-
-                            override fun onPlayerError(error: PlaybackException) {
-                                EngineStore.update {
-                                    it.copy(
-                                        error = error.message ?: error.errorCodeName,
-                                        status = "Strict direct stopped: " + error.errorCodeName,
                                     )
                                 }
                             }
