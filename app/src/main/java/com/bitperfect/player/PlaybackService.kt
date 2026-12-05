@@ -36,7 +36,7 @@ class PlaybackService : MediaSessionService() {
             state.copy(
                 currentIndex = player.currentMediaItemIndex,
                 isPlaying = player.isPlaying,
-                error = player.playerError?.let(::describeFailure),
+                error = combinedFailure(player.playerError),
                 signalPath = buildString {
                     append("Input: ")
                     append(audioFormat?.sampleMimeType ?: "unknown")
@@ -55,6 +55,17 @@ class PlaybackService : MediaSessionService() {
                     "DIRECT USB IDLE"
                 },
             )
+        }
+    }
+
+    private fun combinedFailure(playbackError: Throwable?): String? {
+        val playbackDetails = playbackError?.let(::describeFailure)
+        val sinkDetails = audioSinkDiagnostic
+        return when {
+            playbackDetails == null && sinkDetails == null -> null
+            playbackDetails == null -> "Audio sink: $sinkDetails"
+            sinkDetails == null || playbackDetails.contains(sinkDetails) -> playbackDetails
+            else -> "$playbackDetails\nAudio sink: $sinkDetails"
         }
     }
 
@@ -119,6 +130,11 @@ class PlaybackService : MediaSessionService() {
             audioSinkError: Exception,
         ) {
             audioSinkDiagnostic = describeFailure(audioSinkError)
+            // Some Media3 versions deliver this callback after onPlayerError.
+            // Refresh the screen so a late sink exception is not lost.
+            EngineStore.update { state ->
+                state.copy(error = combinedFailure(engine?.player?.playerError))
+            }
         }
     }
 
