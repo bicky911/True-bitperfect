@@ -9,7 +9,8 @@ silently fall back to Android's standard audio mixer.
 - Native Android, Kotlin 2.1, Jetpack Compose
 - AndroidX Media3 ExoPlayer and MediaSession
 - Direct USB audio through usbdac 0.2.6 and usbdac-media3 0.2.6
-- Min SDK 29, target SDK 35
+- Min SDK 29, compile SDK 36, target SDK 35 (required by the published
+  usbdac and Media3 AAR metadata)
 - No web assets, React, Node, or npm build steps
 
 ## Build
@@ -24,9 +25,19 @@ The Gradle wrapper is pinned to 8.11.1. CI uses Temurin JDK 21. The Android
 Gradle Plugin 8.7.3 and Kotlin 2.2.10 versions are declared in the root
 `build.gradle.kts`.
 
-The two usbdac AARs are included under `app/libs/`, so the project does not
-need GitHub Packages credentials or a Rust/NDK toolchain. They are GPL-3.0-only;
-their license and notice are under `third_party/usbdac/`.
+The two usbdac AARs are included under `app/libs/`, so a normal local build
+does not need GitHub Packages credentials or a Rust/NDK toolchain. They are
+GPL-3.0-only; their license and notice are under `third_party/usbdac/`.
+
+`app/build.gradle.kts` validates both local AARs as ZIP/AAR files with an
+`AndroidManifest.xml` and `classes.jar`. If either is missing or invalid, it
+falls back to the official Maven artifacts:
+
+- `dev.usbdac:usbdac:0.2.6`
+- `dev.usbdac:usbdac-media3:0.2.6`
+
+That fallback uses `https://maven.pkg.github.com/johnneerdael/usbdac` with
+`GITHUB_ACTOR` and `GITHUB_TOKEN` (or the same variables in CI).
 
 ## Strict output policy
 

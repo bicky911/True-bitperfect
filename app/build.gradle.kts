@@ -44,6 +44,28 @@ kotlin {
     }
 }
 
+fun validAar(file: java.io.File): Boolean {
+    if (!file.isFile || file.length() < 1024L) return false
+    return try {
+        java.util.zip.ZipFile(file).use { zip ->
+            zip.getEntry("AndroidManifest.xml") != null &&
+                zip.getEntry("classes.jar") != null
+        }
+    } catch (_: Exception) {
+        false
+    }
+}
+
+val usbdacAar = layout.projectDirectory.file("libs/usbdac-0.2.6.aar").asFile
+val usbdacMedia3Aar = layout.projectDirectory.file("libs/usbdac-media3-0.2.6.aar").asFile
+val useLocalUsbdac = validAar(usbdacAar) && validAar(usbdacMedia3Aar)
+
+if (useLocalUsbdac) {
+    logger.lifecycle("Using local usbdac AARs from app/libs.")
+} else {
+    logger.lifecycle("Local usbdac AARs missing or invalid; using GitHub Packages (dev.usbdac:0.2.6).")
+}
+
 dependencies {
     val media3Version = "1.11.1"
 
@@ -62,8 +84,12 @@ dependencies {
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
-    implementation(files("libs/usbdac-0.2.6.aar"))
-    implementation(files("libs/usbdac-media3-0.2.6.aar"))
+    if (useLocalUsbdac) {
+        implementation(files(usbdacAar, usbdacMedia3Aar))
+    } else {
+        implementation("dev.usbdac:usbdac:0.2.6")
+        implementation("dev.usbdac:usbdac-media3:0.2.6")
+    }
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

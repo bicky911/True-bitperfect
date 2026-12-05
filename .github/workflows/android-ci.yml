@@ -2,43 +2,73 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  assemble-debug:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          distribution: temurin
+          java-version: "21"
 
-      - name: Download usbdac 0.2.6 AARs if missing
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 36 platform
         run: |
-          mkdir -p app/libs
-          if [ ! -f app/libs/usbdac-0.2.6.aar ]; then
-            curl -fL -o app/libs/usbdac-0.2.6.aar \
-              https://github.com
-          fi
-          if [ ! -f app/libs/usbdac-media3-0.2.6.aar ]; then
-            curl -fL -o app/libs/usbdac-media3-0.2.6.aar \
-              https://github.com || true
-          fi
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36"
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: "8.11.1"
+
+      - name: Download usbdac release AARs
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p app/libs
+          find app/libs -maxdepth 1 -type f -name '*.aar' -size 0 -delete
+          gh release download v0.2.6 \
+            -R johnneerdael/usbdac \
+            -p "*.aar" \
+            -D app/libs/ \
+            --clobber || true
+          find app/libs -maxdepth 1 -type f -name '*.aar' -size 0 -delete
+
+          # Reject corrupt or partial downloads. If either file is absent,
+          # app/build.gradle.kts resolves both modules from GitHub Packages.
+          echo "2bbce2fd2053e10df6a673b798245039d3b5f4285d6eaa58a99a50fe860b8fd5  app/libs/usbdac-0.2.6.aar" | sha256sum --check --status - || rm -f app/libs/usbdac-0.2.6.aar
+          echo "2ad0cca7d797189d2a2ade1fbf99ed170be65fe14e57aeb9a8d69c16c6e93829  app/libs/usbdac-media3-0.2.6.aar" | sha256sum --check --status - || rm -f app/libs/usbdac-media3-0.2.6.aar
+          find app/libs -maxdepth 1 -type f -name '*.aar' -size 0 -delete
+          ls -lh app/libs
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew assembleDebug --stacktrace
 
-      - name: Upload Debug APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
+          name: true-bitperfect-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

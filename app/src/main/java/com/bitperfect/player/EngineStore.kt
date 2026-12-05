@@ -10,7 +10,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Process-local state shared by the Activity and the media playback service. */
-@OptIn(UnstableApi::class)
 object EngineStore {
     data class Track(val uri: String, val title: String)
 
