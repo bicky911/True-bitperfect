@@ -46,7 +46,7 @@ class PlaybackService : MediaSessionService() {
                     append(audioFormat?.channelCount ?: "?")
                     append(" ch / decoder: ")
                     append(audioDecoderName ?: "not initialized")
-                    append("\\nUSB: ")
+                    append("\nUSB: ")
                     append(dacLine)
                 },
                 bitPerfect = if (player.isPlaying) {
@@ -69,7 +69,7 @@ class PlaybackService : MediaSessionService() {
             parts += if (detail == null) type else "$type: $detail"
             current = current.cause
         }
-        return parts.joinToString("\\nCaused by: ")
+        return parts.joinToString("\nCaused by: ")
     }
 
     private val playerListener = object : Player.Listener {
@@ -81,7 +81,7 @@ class PlaybackService : MediaSessionService() {
             val playbackDetails = describeFailure(error)
             val sinkDetails = audioSinkDiagnostic
             val completeDetails = if (sinkDetails != null && !playbackDetails.contains(sinkDetails)) {
-                "$playbackDetails\\nAudio sink: $sinkDetails"
+                "$playbackDetails\nAudio sink: $sinkDetails"
             } else {
                 playbackDetails
             }
