@@ -1,0 +1,44 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Download usbdac 0.2.6 AARs if missing
+        run: |
+          mkdir -p app/libs
+          if [ ! -f app/libs/usbdac-0.2.6.aar ]; then
+            curl -fL -o app/libs/usbdac-0.2.6.aar \
+              https://github.com
+          fi
+          if [ ! -f app/libs/usbdac-media3-0.2.6.aar ]; then
+            curl -fL -o app/libs/usbdac-media3-0.2.6.aar \
+              https://github.com || true
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
