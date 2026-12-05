@@ -3,7 +3,7 @@ package com.bitperfect.player
 import android.content.Context
 import android.content.Intent
 import androidx.media3.common.C
-import androidx.media3.common.DecoderReuseEvaluation
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
