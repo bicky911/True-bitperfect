@@ -44,21 +44,12 @@ kotlin {
     }
 }
 
-fun validAar(file: java.io.File): Boolean {
-    if (!file.isFile || file.length() < 1024L) return false
-    return try {
-        java.util.zip.ZipFile(file).use { zip ->
-            zip.getEntry("AndroidManifest.xml") != null &&
-                zip.getEntry("classes.jar") != null
-        }
-    } catch (_: Exception) {
-        false
-    }
-}
+fun validAar(file: java.io.File, minimumBytes: Long): Boolean =
+    file.isFile && file.length() > minimumBytes
 
 val usbdacAar = layout.projectDirectory.file("libs/usbdac-0.2.6.aar").asFile
 val usbdacMedia3Aar = layout.projectDirectory.file("libs/usbdac-media3-0.2.6.aar").asFile
-val useLocalUsbdac = validAar(usbdacAar) && validAar(usbdacMedia3Aar)
+val useLocalUsbdac = validAar(usbdacAar, 1_000_000L) && validAar(usbdacMedia3Aar, 100_000L)
 
 if (useLocalUsbdac) {
     logger.lifecycle("Using local usbdac AARs from app/libs.")
